@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("RoboVagas")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+0c78eb2a8991a64ba1b19084286a1f0006f044f4")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e1dfd62d49d40700b9f0535b910140fead48cf54")]
 [assembly: System.Reflection.AssemblyProductAttribute("RoboVagas")]
 [assembly: System.Reflection.AssemblyTitleAttribute("RoboVagas")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
