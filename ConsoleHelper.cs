@@ -1,8 +1,33 @@
+using System.Text;
+
+namespace RoboVagas;
+
 public static class ConsoleHelper
 {
-    public static string ReadPassword()
+    public static string ReadRequiredInput(string prompt)
     {
-        string password = "";
+        while (true)
+        {
+            Console.Write(prompt);
+            string? input = Console.ReadLine()?.Trim();
+
+            if (!string.IsNullOrEmpty(input))
+            {
+                return input;
+            }
+
+            Console.WriteLine("Entrada inválida. Este campo não pode ficar vazio.");
+        }
+    }
+
+    public static string ReadPassword(string prompt = "")
+    {
+        if (!string.IsNullOrEmpty(prompt))
+        {
+            Console.Write(prompt);
+        }
+
+        var password = new StringBuilder();
         ConsoleKeyInfo key;
 
         do
@@ -11,21 +36,18 @@ public static class ConsoleHelper
 
             if (!char.IsControl(key.KeyChar))
             {
-                password += key.KeyChar;
+                password.Append(key.KeyChar);
                 Console.Write("*");
             }
-            else
+            else if (key.Key == ConsoleKey.Backspace && password.Length > 0)
             {
-                if (key.Key == ConsoleKey.Backspace && password.Length > 0)
-                {
-                    password = password.Substring(0, password.Length - 1);
-                    Console.Write("\b \b");
-                }
+                password.Remove(password.Length - 1, 1);
+                Console.Write("\b \b");
             }
         }
         while (key.Key != ConsoleKey.Enter);
 
         Console.WriteLine();
-        return password;
+        return password.ToString();
     }
 }

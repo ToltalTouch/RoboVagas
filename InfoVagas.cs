@@ -1,111 +1,137 @@
 using OpenQA.Selenium;
-using OpenQA.Selenium.Edge;
 using OpenQA.Selenium.Support.UI;
-using System.Collections.ObjectModel;
 
-public class InfoVagas
+namespace RoboVagas;
+
+public sealed class InfoVagas : IDisposable
 {
+    private const string DefaultSearchUrl =
+        "https://www.infojobs.com.br/vagas-de-emprego-desenvolvedor-em-distrito-federal-trabalho-home-office.aspx";
+
     private readonly IWebDriver _driver;
     private readonly WebDriverWait _wait;
-    private bool _disposed = false;
+    private readonly string _searchUrl;
+    private bool _disposed;
 
-    public InfoVagas()
+    public InfoVagas(bool headless = false, string searchUrl = DefaultSearchUrl)
     {
-        var driverService = EdgeDriverService.CreateDefaultService();
-        driverService.HideCommandPromptWindow = true;
-
-        var options = new EdgeOptions();
-        options.AddUserProfilePreference("profile.default_content_setting_values.geolocation", 2);
-        options.AddUserProfilePreference("profile.default_content_setting_values.notifications", 2);
-
-        options.AddArgument("--start-maximized");
-        options.AddArgument("--disable-blink-features=AutomationControlled");
-
-        _driver = new EdgeDriver(driverService, options);
-        _wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(120));
+        _driver = WebDriverFactory.CreateEdgeDriver(headless);
+        _wait = WebDriverFactory.CreateWait(_driver, TimeSpan.FromSeconds(30));
+        _searchUrl = searchUrl;
     }
 
-    private void CookiesAlert()
+    private void AcceptCookiesIfPresent()
     {
+        var shortWait = WebDriverFactory.CreateWait(_driver, TimeSpan.FromSeconds(8));
+
         try
         {
-            IWebElement agreeButton = _wait.Until(driver =>
+            IWebElement agreeButton = shortWait.Until(driver =>
             {
-                try
-                {
-                    var el = driver.FindElement(By.Id("didomi-notice-agree-button"));
-                    return (el.Displayed && el.Enabled) ? el : null;
-                }
-                catch (NoSuchElementException)
-                {
-                    return null;
-                }
+                var elements = driver.FindElements(By.Id("didomi-notice-agree-button"));
+                var button = elements.FirstOrDefault();
+                return (button is not null && button.Displayed && button.Enabled) ? button : null;
             });
+
             Console.WriteLine("Aceitando cookies...");
             agreeButton.Click();
         }
         catch (WebDriverTimeoutException)
         {
-            Console.WriteLine("Botão de consentimento de cookies não encontrado ou tempo limite excedido.");
+            Console.WriteLine("Banner de cookies não exibido; seguindo.");
         }
     }
 
-    private void RowDown()
+    private void ScrollToBottom()
     {
-        Console.WriteLine("Rolando a página o maximo para baixo...");
+        Console.WriteLine("Rolando a página para carregar mais vagas...");
+        var js = (IJavaScriptExecutor)_driver;
+        long previousHeight = -1;
+
         for (int i = 0; i < 10; i++)
         {
-            ((IJavaScriptExecutor)_driver).ExecuteScript("window.scrollBy(0, document.body.scrollHeight);");
-            Thread.Sleep(1000);
+            long currentHeight = Convert.ToInt64(js.ExecuteScript("return document.body.scrollHeight;"));
+            if (currentHeight == previousHeight)
+            {
+                break;
+            }
+
+            previousHeight = currentHeight;
+            js.ExecuteScript("window.scrollTo(0, document.body.scrollHeight);");
+            Thread.Sleep(800);
         }
     }
 
-    private void VagasLoop()
+    private List<(string Title, string? Url)> CollectJobs()
     {
-        var jobElements = _wait.Until(d => d.FindElements(By.XPath("//*[@id='filterSideBar']/div")));
+        var jobs = new List<(string Title, string? Url)>();
 
-        if (jobElements.Count == 0)
+        try
         {
-            Console.WriteLine("Nenhuma vaga encontrada.");
-            return;
-        }
-        else
-        {
-            try
+            var vagasRows = _wait.Until(d =>
             {
-                var vagasRows = _wait.Until(d => d.FindElements(By.ClassName("grid-row")));
-                foreach (var vagaRow in vagasRows)
+                var rows = d.FindElements(By.ClassName("grid-row"));
+                return rows.Count > 0 ? rows : null;
+            });
+
+            foreach (var vagaRow in vagasRows)
+            {
+                string title = vagaRow.Text.Trim();
+                if (string.IsNullOrEmpty(title))
                 {
-                    Console.WriteLine("Título da vaga: " + vagaRow.Text);
-
-                    try
-                    {
-                        var linkElement = vagaRow.FindElement(By.XPath(".//*[@id='VacancyHeader']/div[3]/div[1]/a"));
-                        Console.WriteLine("Link da vaga: " + linkElement.GetAttribute("href"));
-                        linkElement.Click();
-                        Console.WriteLine("Candidatura realizada para a vaga: " + vagaRow.Text);
-                    }
-                    catch (NoSuchElementException)
-                    {
-                        Console.WriteLine("Link da vaga não encontrado.");
-                    }
+                    continue;
                 }
-            }
-            catch (WebDriverTimeoutException)
-            {
-                Console.WriteLine("Elementos de vaga não encontrados ou tempo limite excedido.");
-                return;
+
+                string? url = vagaRow
+                    .FindElements(By.XPath(".//*[@id='VacancyHeader']/div[3]/div[1]/a"))
+                    .FirstOrDefault()
+                    ?.GetAttribute("href");
+
+                jobs.Add((title, url));
             }
         }
+        catch (WebDriverTimeoutException)
+        {
+            Console.WriteLine("Nenhuma vaga encontrada dentro do tempo limite.");
+        }
+
+        return jobs;
     }
 
     public void ExibirInfoVagas()
     {
-        Console.WriteLine("Exibindo informações das vagas...");
-        _driver.Navigate().GoToUrl("https://www.infojobs.com.br/vagas-de-emprego-desenvolvedor-em-distrito-federal-trabalho-home-office.aspx");
+        ObjectDisposedException.ThrowIf(_disposed, this);
 
-        CookiesAlert();
-        RowDown();
-        VagasLoop();
+        Console.WriteLine("Exibindo informações das vagas...");
+        _driver.Navigate().GoToUrl(_searchUrl);
+
+        AcceptCookiesIfPresent();
+        ScrollToBottom();
+
+        var jobs = CollectJobs();
+        if (jobs.Count == 0)
+        {
+            Console.WriteLine("Nenhuma vaga encontrada.");
+            return;
+        }
+
+        Console.WriteLine($"\n{jobs.Count} vaga(s) encontrada(s):");
+        for (int i = 0; i < jobs.Count; i++)
+        {
+            var (title, url) = jobs[i];
+            Console.WriteLine($"\n[{i + 1}] {title}");
+            Console.WriteLine($"Link: {url ?? "Não disponível"}");
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        WebDriverFactory.SafeDispose(_driver);
     }
 }

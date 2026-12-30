@@ -1,58 +1,75 @@
 using OpenQA.Selenium;
-using OpenQA.Selenium.Edge;
 using OpenQA.Selenium.Support.UI;
 
-public class LinkedInBot : IDisposable
+namespace RoboVagas;
+
+public sealed class LinkedInBot : IDisposable
 {
+    private const string DefaultLoginUrl = "https://www.linkedin.com/login";
+
     private readonly IWebDriver _driver;
     private readonly WebDriverWait _wait;
+    private readonly string _loginUrl;
+    private bool _disposed;
 
-    public LinkedInBot()
+    public LinkedInBot(bool headless = false, string loginUrl = DefaultLoginUrl)
     {
-        var driverService = EdgeDriverService.CreateDefaultService();
-        driverService.HideCommandPromptWindow = true;
-        _driver = new EdgeDriver(driverService);
-        _wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(120));
+        _driver = WebDriverFactory.CreateEdgeDriver(headless);
+        _wait = WebDriverFactory.CreateWait(_driver, TimeSpan.FromSeconds(120));
+        _loginUrl = loginUrl;
     }
 
-    public void PerformLogin()
+    public bool PerformLogin()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
         try
         {
-            Console.WriteLine("Acessando Linkedin para login");
-            _driver.Navigate().GoToUrl("https://www.linkedin.com/uas/login?session_redirect=%2Foauth%2Fv2%2Flogin-success%3Fapp_id%3D108833024%26auth_type%3DAC%26flow%3Dkey%253A1bdfba01-b590-4a4e-8d63-75bd396635f7&fromSignIn=1&trk=oauth&cancel_redirect=%2Foauth%2Fv2%2Flogin-cancel%3Fapp_id%3D108833024%26auth_type%3DAC%26flow%3Dkey%253A1bdfba01-b590-4a4e-8d63-75bd396635f7");
-            string loginUrl = _driver.Url;
+            Console.WriteLine("Acessando LinkedIn para login...");
+            _driver.Navigate().GoToUrl(_loginUrl);
+            string initialUrl = _driver.Url;
 
-            Console.WriteLine("Realizando login");
-            Console.Write("Digite seu email: ");
-            IWebElement usernameInput = _wait.Until(e => e.FindElement(By.Id("username")));
-            usernameInput.SendKeys(Console.ReadLine() ?? "");
+            string email = ConsoleHelper.ReadRequiredInput("Digite seu email: ");
+            string password = ConsoleHelper.ReadPassword("Digite sua senha: ");
 
-            Console.Write("Digite sua senha: ");
-            IWebElement passwordInput = _wait.Until(e => e.FindElement(By.Id("password")));
-            passwordInput.SendKeys(ConsoleHelper.ReadPassword());
+            Console.WriteLine("Realizando login...");
+            IWebElement usernameInput = _wait.Until(d => d.FindElement(By.Id("username")));
+            usernameInput.Clear();
+            usernameInput.SendKeys(email);
+
+            IWebElement passwordInput = _wait.Until(d => d.FindElement(By.Id("password")));
+            passwordInput.Clear();
+            passwordInput.SendKeys(password);
             passwordInput.SendKeys(Keys.Enter);
 
             try
             {
-                _wait.Until(d => d.Url != loginUrl);
+                _wait.Until(d => d.Url != initialUrl);
                 Console.WriteLine("Login bem-sucedido!");
-                Console.WriteLine("Título da página: " + _driver.Title);
+                Console.WriteLine($"Título da página: {_driver.Title}");
+                return true;
             }
             catch (WebDriverTimeoutException)
             {
                 Console.WriteLine("Falha no login: URL não mudou após o tempo limite.");
+                return false;
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine("Ocorreu um erro: " + ex.Message);
+            Console.WriteLine($"Ocorreu um erro durante o login: {ex.Message}");
+            return false;
         }
     }
 
     public void Dispose()
     {
-        _driver.Quit();
-        _driver.Dispose();
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        WebDriverFactory.SafeDispose(_driver);
     }
 }

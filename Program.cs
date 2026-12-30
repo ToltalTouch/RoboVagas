@@ -1,13 +1,25 @@
-﻿// See https://aka.ms/new-console-template for more information
-Console.WriteLine("Iniciando");
+﻿using RoboVagas;
 
-using (var bot = new LinkedInBot())
+Console.WriteLine("Iniciando RoboVagas...");
+
+try
 {
-    bot.PerformLogin();
+    using (var bot = new LinkedInBot())
+    {
+        bot.PerformLogin();
+    }
+
+    using (var infoVagas = new InfoVagas())
+    {
+        infoVagas.ExibirInfoVagas();
+    }
 }
-
-var infoVagas = new InfoVagas();
-infoVagas.ExibirInfoVagas();
-
-Console.WriteLine("Processo finalizado. Pressione qualquer tecla para sair.");
-Console.ReadKey();
+catch (Exception ex)
+{
+    Console.WriteLine($"Erro inesperado na execução: {ex.Message}");
+}
+finally
+{
+    Console.WriteLine("\nProcesso finalizado. Pressione qualquer tecla para sair.");
+    Console.ReadKey();
+}
